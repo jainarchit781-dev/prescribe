@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block title %}Use Cases &amp; Features · Prescribe{% endblock %}
+{% block content %}
+<section class="hero">
+  <span class="pill">Platform Capabilities &amp; Clinical Use Cases</span>
+  <h1>How Prescribe Eliminates Prescription Errors &amp; Fraud</h1>
+  <p>
+    Designed to replace handwritten prescriptions with real-time clinical safety checks,
+    cryptographic QR verification, and a tamper-evident audit ledger across four dedicated portals.
+  </p>
+  <div class="row" style="justify-content:flex-start; gap:12px;">
+    <a class="btn" href="{{ url_for('register') }}">Get Started</a>
+    <a class="btn ghost" href="{{ url_for('verify_prescription') }}">Try QR Verifier</a>
+  </div>
+</section>
+
+<div class="grid3" style="margin-bottom:22px;">
+  <div class="kpi">
+    <div class="kpi-label">Medication Safety Engine</div>
+    <div class="kpi-val">4-Layer Guard</div>
+    <div class="kpi-sub">Drug–drug interactions, allergy cross-reactivity, duplicate salts &amp; pediatric/max-dose alerts</div>
+  </div>
+  <div class="kpi">
+    <div class="kpi-label">Anti-Fraud Authenticity</div>
+    <div class="kpi-val">HMAC-SHA256 QR</div>
+    <div class="kpi-sub">Signed QR verification, single-dispense pharmacy lock &amp; immutable version history</div>
+  </div>
+  <div class="kpi">
+    <div class="kpi-label">Tamper-Evident Ledger</div>
+    <div class="kpi-val">Hash-Chained Audit</div>
+    <div class="kpi-sub">SHA-256 linked audit trail, TOTP 2FA &amp; sliding-window login rate limiting</div>
+  </div>
+</div>
+
+<div class="cards">
+  <div class="card">
+    <span class="badge badge-active">Doctor Use Case</span>
+    <h3>Smart Prescribing &amp; Voice Dictation</h3>
+    <p class="muted">Dictate prescriptions by voice, load clinical templates, autocomplete medicines, run live safety checks with mandatory high-alert overrides, amend with version history, and export signed PDFs.</p>
+    <a class="btn small" href="{{ url_for('login') }}">Doctor Login</a>
+  </div>
+  <div class="card">
+    <span class="badge badge-info">Patient Use Case</span>
+    <h3>Allergy Profile, Guides &amp; Adherence</h3>
+    <p class="muted">Maintain drug allergies and vitals, read plain-language instructions in English &amp; Hindi/Hinglish, log daily Morning/Afternoon/Night doses, and export calendar reminders (.ics).</p>
+    <a class="btn small" href="{{ url_for('login') }}">Patient Login</a>
+  </div>
+  <div class="card">
+    <span class="badge badge-dispensed">Pharmacist Use Case</span>
+    <h3>QR Verification &amp; Dispense Lock</h3>
+    <p class="muted">Verify cryptographic QR signatures, detect tampered tokens, revoked scripts, or superseded versions, and lock prescriptions once dispensed to stop reuse.</p>
+    <a class="btn small" href="{{ url_for('verify_prescription') }}">Open Verifier</a>
+  </div>
+  <div class="card">
+    <span class="badge badge-2fa">Admin &amp; Audit Use Case</span>
+    <h3>Credentialing &amp; Hash-Chain Integrity</h3>
+    <p class="muted">Verify medical registration and pharmacy license numbers before activation and inspect the SHA-256 hash-chained audit ledger for zero-tamper compliance.</p>
+    <a class="btn small" href="{{ url_for('login') }}">Admin Login</a>
+  </div>
+</div>
+
+{% if stats %}
+<div class="panel" style="margin-top:20px;">
+  <div class="row">
+    <div>
+      <strong>Platform Snapshot</strong>
+      <span class="muted">· {{ stats.doctors }} Verified Doctor(s) · {{ stats.pharmacists }} Verified Pharmacy(s) · {{ stats.prescriptions }} Signed Prescription(s)</span>
+    </div>
+    <span class="muted">Cryptographically Signed · Real-Time Clinical Safety Engine</span>
+  </div>
+</div>
+{% endif %}
+{% endblock %}

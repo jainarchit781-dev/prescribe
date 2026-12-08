@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% block title %}Patient Portal · Prescribe{% endblock %}
+{% block content %}
+<div class="row" style="margin-bottom:16px;">
+  <div>
+    <h2 style="margin:0;">Welcome, {{ current_user.name }}</h2>
+    <div class="muted">
+      Allergies: <strong>{{ current_user.allergies or 'None recorded' }}</strong> ·
+      Blood Group: <strong>{{ current_user.blood_group or '—' }}</strong> ·
+      Weight: <strong>{{ current_user.weight_kg or '—' }} kg</strong>
+    </div>
+  </div>
+  <a class="btn ghost small" href="{{ url_for('patient_profile') }}">Edit Health &amp; Allergy Profile</a>
+</div>
+
+{% if active_rxs %}
+<div class="panel">
+  <h3 style="margin-top:0;">💊 Today's Medication Adherence ({{ today.strftime('%d %b %Y') }})</h3>
+  <p class="muted">Tap a dose slot after taking your medicine to track adherence.</p>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Medicine</th><th>Prescription</th><th>Morning</th><th>Afternoon</th><th>Night</th></tr></thead>
+      <tbody>
+      {% for rx in active_rxs %}
+        {% for it in rx.items %}
+        <tr>
+          <td><strong>{{ it.medicine }}</strong><br><span class="muted">{{ it.dosage }} · {{ it.timing or it.frequency }}</span></td>
+          <td class="mono">{{ rx.rx_code }}</td>
+          {% for slot in ['Morning', 'Afternoon', 'Night'] %}
+            {% set done = (rx.id, it.medicine, slot) in taken_keys %}
+            <td>
+              <form method="post" action="{{ url_for('log_dose') }}" class="inline">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="rx_id" value="{{ rx.id }}">
+                <input type="hidden" name="medicine" value="{{ it.medicine }}">
+                <input type="hidden" name="slot" value="{{ slot }}">
+                <button class="btn small {{ '' if done else 'ghost' }}">
+                  {{ '✓ Taken' if done else 'Mark' }}
+                </button>
+              </form>
+            </td>
+          {% endfor %}
+        </tr>
+        {% endfor %}
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+
+<div class="panel">
+  <h3 style="margin-top:0;">My Prescriptions ({{ rxs|length }})</h3>
+  {% if rxs %}
+  <div class="cards">
+    {% for rx in rxs %}
+    <div class="card">
+      <div class="row">
+        <span class="mono" style="font-weight:700;">{{ rx.rx_code }}</span>
+        <span class="badge badge-{{ rx.status }}">{{ rx.status }}</span>
+      </div>
+      <h3>{{ rx.diagnosis }}</h3>
+      <p style="margin:4px 0;">Dr. {{ rx.doctor.name }}{% if rx.doctor.specialization %} · {{ rx.doctor.specialization }}{% endif %}</p>
+      <p class="muted">{{ rx.created_at.strftime('%d %b %Y') }} · {{ rx.items|length }} medicine(s) · v{{ rx.version }}</p>
+      <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:10px;">
+        <a class="btn small" href="{{ url_for('view_prescription', rx_id=rx.id) }}">View &amp; Guide</a>
+        <a class="btn small ghost" href="{{ url_for('prescription_pdf', rx_id=rx.id) }}">PDF</a>
+        <a class="btn small ghost" href="{{ url_for('prescription_ics', rx_id=rx.id) }}">.ics</a>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+    <p class="muted">No prescriptions yet. Share your registered email (<strong>{{ current_user.email }}</strong>) with your doctor.</p>
+  {% endif %}
+</div>
+{% endblock %}

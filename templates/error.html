@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}Error {{ code }} · Prescribe{% endblock %}
+{% block content %}
+<div class="panel narrow">
+  <h2>Error {{ code }}</h2>
+  <p>{{ msg }}</p>
+  <a class="btn small" href="{{ url_for('index') }}">Go Home</a>
+</div>
+{% endblock %}

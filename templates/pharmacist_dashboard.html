@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}Pharmacist Desk · Prescribe{% endblock %}
+{% block content %}
+<div class="row" style="margin-bottom:16px;">
+  <div>
+    <h2 style="margin:0;">{{ current_user.pharmacy_name or 'Verified Pharmacy Desk' }}</h2>
+    <div class="muted">Pharmacist: {{ current_user.name }} · License No. <strong>{{ current_user.pharmacy_license }}</strong></div>
+  </div>
+  <span class="badge badge-active">Active Prescriptions: {{ active_count }}</span>
+</div>
+
+<div class="panel">
+  <h3 style="margin-top:0;">🔍 Verify Prescription QR Token or ID</h3>
+  <p class="muted">Paste the QR verification token from the prescription PDF/screen or look up by Prescription ID to verify HMAC signature and dispense.</p>
+  <form method="get" action="{{ url_for('verify_prescription') }}" class="grid2">
+    <label>Signed QR Token
+      <input name="token" placeholder="e.g. 1.PR-2026-0001.1.a1b2c3d4...">
+    </label>
+    <label>Or Prescription ID
+      <input name="code" placeholder="e.g. PR-2026-0001">
+    </label>
+    <div><button class="btn">Verify &amp; Inspect Prescription</button></div>
+  </form>
+</div>
+
+<div class="panel">
+  <h3 style="margin-top:0;">Dispensed History ({{ dispensed_rxs|length }})</h3>
+  {% if dispensed_rxs %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Prescription ID</th><th>Patient</th><th>Doctor</th><th>Dispensed At</th><th>Notes</th><th></th></tr></thead>
+      <tbody>
+        {% for rx in dispensed_rxs %}
+        <tr>
+          <td class="mono"><strong>{{ rx.rx_code }}</strong></td>
+          <td>{{ rx.patient.name }}</td>
+          <td>Dr. {{ rx.doctor.name }}</td>
+          <td>{{ rx.dispensed_at.strftime('%d %b %Y %H:%M') if rx.dispensed_at else '—' }}</td>
+          <td>{{ rx.dispense_notes or '—' }}</td>
+          <td><a href="{{ url_for('verify_prescription', token=rx.qr_token) }}">Inspect</a></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+    <p class="muted">No prescriptions dispensed by your pharmacy yet.</p>
+  {% endif %}
+</div>
+{% endblock %}

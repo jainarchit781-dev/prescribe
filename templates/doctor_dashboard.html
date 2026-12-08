@@ -1,0 +1,115 @@
+{% extends "base.html" %}
+{% block title %}Doctor Dashboard · Prescribe{% endblock %}
+{% block content %}
+<div class="row" style="margin-bottom:18px;">
+  <div>
+    <h2 style="margin:0;">Dr. {{ current_user.name }}</h2>
+    <div class="muted">{{ current_user.clinic_name or 'Digital Clinic' }} · {{ current_user.specialization or 'Physician' }} · Reg. {{ current_user.registration_no }}</div>
+  </div>
+  <a class="btn" href="{{ url_for('new_prescription') }}">+ New Smart Prescription</a>
+</div>
+
+<div class="grid4" style="margin-bottom:18px;">
+  <div class="kpi"><div class="kpi-label">Prescriptions Issued</div><div class="kpi-val">{{ metrics.total }}</div><div class="kpi-sub">Signed &amp; hashed</div></div>
+  <div class="kpi"><div class="kpi-label">Unique Patients</div><div class="kpi-val">{{ metrics.patients }}</div><div class="kpi-sub">Under your care</div></div>
+  <div class="kpi"><div class="kpi-label">Safety Alerts Caught</div><div class="kpi-val">{{ metrics.alerts_caught }}</div><div class="kpi-sub">Interactions / allergies / dose</div></div>
+  <div class="kpi"><div class="kpi-label">Pharmacy Dispensed</div><div class="kpi-val">{{ metrics.dispensed }}</div><div class="kpi-sub">Verified &amp; locked</div></div>
+</div>
+
+<div class="grid2" style="margin-bottom:18px;">
+  <div class="panel" style="margin-bottom:0;">
+    <h3 style="margin-top:0;">7-Day Prescribing Activity</h3>
+    {% set max_c = (activity | map(attribute='count') | max) or 1 %}
+    <div class="bar-chart">
+      {% for day in activity %}
+        <div class="bar-col">
+          <span class="bar-num">{{ day.count }}</span>
+          <div class="bar-fill" style="height: {{ (day.count / max_c * 75) | int + 6 }}px;"></div>
+          <span class="bar-lbl">{{ day.label }}</span>
+        </div>
+      {% endfor %}
+    </div>
+  </div>
+  <div class="panel" style="margin-bottom:0;">
+    <h3 style="margin-top:0;">Top Diagnoses</h3>
+    {% if diag_counts %}
+      {% for diag, cnt in diag_counts %}
+        <div class="row" style="padding:6px 0; border-bottom:1px solid var(--line);">
+          <span>{{ diag }}</span>
+          <span class="badge badge-info">{{ cnt }}</span>
+        </div>
+      {% endfor %}
+    {% else %}
+      <p class="muted">No diagnoses recorded yet.</p>
+    {% endif %}
+  </div>
+</div>
+
+<div class="panel">
+  <div class="row">
+    <h3 style="margin:0;">My Prescriptions</h3>
+  </div>
+  <form method="get" class="search">
+    <input name="q" value="{{ q }}" placeholder="Search prescription ID, patient name, email, or diagnosis">
+    <select name="status">
+      <option value="">All statuses</option>
+      <option value="active" {{ 'selected' if status_filter=='active' }}>Active</option>
+      <option value="dispensed" {{ 'selected' if status_filter=='dispensed' }}>Dispensed</option>
+      <option value="revoked" {{ 'selected' if status_filter=='revoked' }}>Revoked</option>
+    </select>
+    <button class="btn small">Filter</button>
+  </form>
+
+  {% if rxs %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Prescription ID</th><th>Date</th><th>Patient</th><th>Diagnosis</th><th>Status</th><th>Safety</th><th>Actions</th></tr></thead>
+      <tbody>
+      {% for rx in rxs %}
+        <tr>
+          <td class="mono"><strong>{{ rx.rx_code }}</strong><br><span class="muted">v{{ rx.version }}</span></td>
+          <td>{{ rx.created_at.strftime('%d %b %Y') }}</td>
+          <td>{{ rx.patient.name }}<br><span class="muted">{{ rx.patient.email }}</span></td>
+          <td>{{ rx.diagnosis }}<br><span class="muted">{{ rx.items|length }} med(s)</span></td>
+          <td><span class="badge badge-{{ rx.status }}">{{ rx.status }}</span></td>
+          <td>
+            {% if rx.safety_alerts %}
+              <span class="badge badge-moderate">{{ rx.safety_alerts|length }} alert(s)</span>
+            {% else %}
+              <span class="muted">Clear</span>
+            {% endif %}
+          </td>
+          <td style="white-space:nowrap;">
+            <a href="{{ url_for('view_prescription', rx_id=rx.id) }}">View</a> ·
+            <a href="{{ url_for('prescription_pdf', rx_id=rx.id) }}">PDF</a> ·
+            <a href="{{ url_for('new_prescription', repeat=rx.id) }}">Repeat</a>
+            {% if rx.status == 'active' %} · <a href="{{ url_for('edit_prescription', rx_id=rx.id) }}">Edit</a>{% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+    <p class="muted">No matching prescriptions found.</p>
+  {% endif %}
+</div>
+
+{% if custom_templates %}
+<div class="panel">
+  <h3 style="margin-top:0;">My Saved Clinical Templates</h3>
+  <div class="cards">
+    {% for t in custom_templates %}
+    <div class="card">
+      <strong>{{ t.name }}</strong>
+      <div class="muted">{{ t.diagnosis }} · {{ t.items_list|length }} medicine(s)</div>
+      <form method="post" action="{{ url_for('delete_template', tpl_id=t.id) }}" style="margin-top:10px;">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="link" style="color:#dc2626; font-size:.82rem;">Delete template</button>
+      </form>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+{% endif %}
+{% endblock %}

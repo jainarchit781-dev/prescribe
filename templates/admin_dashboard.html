@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% block title %}Admin Console · Prescribe{% endblock %}
+{% block content %}
+<div class="row" style="margin-bottom:16px;">
+  <div>
+    <h2 style="margin:0;">Admin Verification &amp; Governance</h2>
+    <div class="muted">Approve medical practitioners &amp; pharmacies and monitor tamper-evident audit integrity.</div>
+  </div>
+  <a class="btn" href="{{ url_for('admin_audit') }}">Inspect Hash-Chained Audit Ledger</a>
+</div>
+
+<div class="grid4" style="margin-bottom:18px;">
+  <div class="kpi"><div class="kpi-label">Registered Patients</div><div class="kpi-val">{{ stats.patients }}</div></div>
+  <div class="kpi"><div class="kpi-label">Total Prescriptions</div><div class="kpi-val">{{ stats.prescriptions }}</div></div>
+  <div class="kpi"><div class="kpi-label">Dispensed</div><div class="kpi-val">{{ stats.dispensed }}</div></div>
+  <div class="kpi">
+    <div class="kpi-label">Audit Chain Integrity</div>
+    <div class="kpi-val" style="color:{{ 'var(--ok-ink)' if chain_status.valid else 'var(--err-ink)' }};">
+      {{ 'VALID' if chain_status.valid else 'BROKEN' }}
+    </div>
+    <div class="kpi-sub">{{ chain_status.total }} linked entries</div>
+  </div>
+</div>
+
+<div class="panel">
+  <h3 style="margin-top:0;">Pending Doctor Approvals ({{ pending_doctors|length }})</h3>
+  {% if pending_doctors %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Name</th><th>Email</th><th>Reg. No.</th><th>Specialization / Clinic</th><th>Actions</th></tr></thead>
+      <tbody>
+      {% for d in pending_doctors %}
+        <tr>
+          <td>{{ d.name }}</td><td>{{ d.email }}</td><td class="mono">{{ d.registration_no }}</td>
+          <td>{{ d.specialization or '-' }} · {{ d.clinic_name or '-' }}</td>
+          <td style="white-space:nowrap;">
+            <form method="post" action="{{ url_for('approve_user', uid=d.id) }}" class="inline">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn small">Approve</button>
+            </form>
+            <form method="post" action="{{ url_for('reject_user', uid=d.id) }}" class="inline">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn small danger">Reject</button>
+            </form>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}<p class="muted">No doctors awaiting verification.</p>{% endif %}
+</div>
+
+<div class="panel">
+  <h3 style="margin-top:0;">Pending Pharmacist Approvals ({{ pending_pharmacists|length }})</h3>
+  {% if pending_pharmacists %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Name</th><th>Email</th><th>License No.</th><th>Pharmacy</th><th>Actions</th></tr></thead>
+      <tbody>
+      {% for p in pending_pharmacists %}
+        <tr>
+          <td>{{ p.name }}</td><td>{{ p.email }}</td><td class="mono">{{ p.pharmacy_license }}</td>
+          <td>{{ p.pharmacy_name or '-' }}</td>
+          <td style="white-space:nowrap;">
+            <form method="post" action="{{ url_for('approve_user', uid=p.id) }}" class="inline">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn small">Approve</button>
+            </form>
+            <form method="post" action="{{ url_for('reject_user', uid=p.id) }}" class="inline">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn small danger">Reject</button>
+            </form>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}<p class="muted">No pharmacists awaiting verification.</p>{% endif %}
+</div>
+
+<div class="grid2">
+  <div class="panel">
+    <h3 style="margin-top:0;">Verified Doctors ({{ approved_doctors|length }})</h3>
+    {% for d in approved_doctors %}
+      <div style="padding:6px 0; border-bottom:1px solid var(--line);">
+        <strong>Dr. {{ d.name }}</strong> · <span class="mono">{{ d.registration_no }}</span>
+        <div class="muted">{{ d.specialization or '' }} {{ '· ' ~ d.clinic_name if d.clinic_name else '' }}</div>
+      </div>
+    {% else %}<p class="muted">None yet.</p>{% endfor %}
+  </div>
+  <div class="panel">
+    <h3 style="margin-top:0;">Verified Pharmacists ({{ approved_pharmacists|length }})</h3>
+    {% for p in approved_pharmacists %}
+      <div style="padding:6px 0; border-bottom:1px solid var(--line);">
+        <strong>{{ p.name }}</strong> · <span class="mono">{{ p.pharmacy_license }}</span>
+        <div class="muted">{{ p.pharmacy_name or '' }}</div>
+      </div>
+    {% else %}<p class="muted">None yet.</p>{% endfor %}
+  </div>
+</div>
+{% endblock %}

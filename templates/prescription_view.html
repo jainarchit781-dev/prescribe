@@ -1,0 +1,154 @@
+{% extends "base.html" %}
+{% block title %}{{ rx.rx_code }} · Prescribe{% endblock %}
+{% block content %}
+<div class="row no-print" style="margin-bottom:14px;">
+  <div style="display:flex; gap:8px; flex-wrap:wrap;">
+    <a class="btn" href="{{ url_for('prescription_pdf', rx_id=rx.id) }}">Download Signed PDF</a>
+    <a class="btn ghost" href="{{ url_for('prescription_ics', rx_id=rx.id) }}">📅 Add Reminder (.ics)</a>
+    <button type="button" class="btn ghost" onclick="window.print()">🖨️ Print</button>
+    <a class="btn ghost" href="{{ url_for('verify_prescription', token=rx.qr_token) }}">Verify QR Link</a>
+  </div>
+  {% if current_user.id == rx.doctor_id and rx.status == 'active' %}
+  <div style="display:flex; gap:8px;">
+    <a class="btn small warn" href="{{ url_for('edit_prescription', rx_id=rx.id) }}">Amend (New Version)</a>
+    <form method="post" action="{{ url_for('revoke_prescription', rx_id=rx.id) }}" class="inline"
+          onsubmit="return confirm('Revoke this prescription permanently? Pharmacies will block dispensing.');">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="reason" value="Revoked by prescribing physician">
+      <button class="btn small danger">Revoke Prescription</button>
+    </form>
+  </div>
+  {% endif %}
+</div>
+
+<div class="panel">
+  <div class="row" style="border-bottom:2px solid var(--teal); padding-bottom:14px;">
+    <div>
+      <h2 style="margin:0; color:var(--teal);">{{ rx.doctor.clinic_name or 'Prescribe Digital Clinic' }}</h2>
+      <div class="muted">
+        Dr. {{ rx.doctor.name }} · {{ rx.doctor.specialization or 'Physician' }} · Reg. No. <strong>{{ rx.doctor.registration_no }}</strong>
+        {% if rx.doctor.clinic_address %}<br>{{ rx.doctor.clinic_address }}{% endif %}
+      </div>
+    </div>
+    <div style="text-align:right;">
+      <div class="mono" style="font-size:1.1rem; font-weight:800;">{{ rx.rx_code }}</div>
+      <span class="badge badge-{{ rx.status }}">{{ rx.status }}</span>
+      <span class="badge badge-info">v{{ rx.version }}</span>
+    </div>
+  </div>
+
+  <div class="grid2" style="margin:16px 0; background:var(--surface-alt); padding:14px; border-radius:10px; border:1px solid var(--line);">
+    <div>
+      <strong>Patient:</strong> {{ rx.patient.name }} ({{ rx.patient.age or '-' }} yrs / {{ rx.patient.gender or '-' }})<br>
+      <strong>Allergies:</strong> {{ rx.patient.allergies or 'None reported' }}<br>
+      <strong>Vitals:</strong> {{ rx.vitals or '—' }}
+    </div>
+    <div>
+      <strong>Issued:</strong> {{ rx.created_at.strftime('%d %b %Y, %H:%M UTC') }}<br>
+      <strong>Follow-up:</strong> {{ rx.follow_up.strftime('%d %b %Y') if rx.follow_up else 'As needed' }}<br>
+      {% if rx.status == 'dispensed' and rx.dispensed_at %}
+        <strong>Dispensed:</strong> {{ rx.dispensed_at.strftime('%d %b %Y %H:%M') }} by {{ rx.dispensed_by.pharmacy_name or rx.dispensed_by.name }}
+      {% elif rx.status == 'revoked' %}
+        <strong style="color:#dc2626;">Revoked:</strong> {{ rx.revoke_reason }}
+      {% endif %}
+    </div>
+  </div>
+
+  <p><strong>Diagnosis:</strong> {{ rx.diagnosis }}</p>
+
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>#</th><th>Medicine</th><th>Dosage</th><th>Frequency</th><th>Duration</th><th>Timing</th></tr></thead>
+      <tbody>
+        {% for it in rx.items %}
+        <tr>
+          <td>{{ loop.index }}</td>
+          <td><strong>{{ it.medicine }}</strong></td>
+          <td>{{ it.dosage or '—' }}</td>
+          <td>{{ it.frequency or '—' }}</td>
+          <td>{{ it.duration or '—' }}</td>
+          <td>{{ it.timing or '—' }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  {% if rx.notes %}
+    <p style="margin-top:14px;"><strong>Advice / Clinical Notes:</strong> {{ rx.notes }}</p>
+  {% endif %}
+
+  {% if rx.safety_alerts %}
+    <div style="margin-top:14px;">
+      <strong>Medication Safety Engine Log ({{ rx.safety_alerts|length }} alert(s)):</strong>
+      {% for a in rx.safety_alerts %}
+        <div class="alert-box alert-{{ a.severity }}">
+          <span class="badge badge-{{ 'high' if a.severity=='HIGH' else 'moderate' }}">{{ a.severity }}</span>
+          <strong>{{ a.title }}</strong> — {{ a.detail }}
+        </div>
+      {% endfor %}
+      {% if rx.override_reason %}
+        <div class="muted"><strong>Doctor Override Rationale:</strong> {{ rx.override_reason }}</div>
+      {% endif %}
+    </div>
+  {% endif %}
+
+  <hr>
+  <div class="row">
+    <div>
+      <div class="muted">Cryptographic SHA-256 Seal</div>
+      <div class="mono">{{ rx.content_hash }}</div>
+      <div class="muted" style="margin-top:6px;">Signed QR Token</div>
+      <div class="mono">{{ rx.qr_token }}</div>
+    </div>
+    <div style="text-align:center;">
+      <img src="{{ qr_img }}" alt="Signed Prescription QR Code" style="border:1px solid var(--line); border-radius:10px; padding:6px; background:#fff;">
+      <div class="muted" style="font-size:.75rem;">Scan to Verify Authenticity</div>
+    </div>
+  </div>
+</div>
+
+<!-- Patient-Friendly Plain-Language Guide (English & Hindi/Hinglish) -->
+<div class="panel">
+  <div class="row">
+    <h3 style="margin:0;">📖 Patient-Friendly Medication Guide</h3>
+    <div class="no-print">
+      <button type="button" class="chip" id="langEn">English</button>
+      <button type="button" class="chip" id="langHi">हिंदी / Hinglish</button>
+    </div>
+  </div>
+  <div style="margin-top:12px;">
+    {% for exp in explanations %}
+      <div style="padding:10px 0; border-bottom:1px solid var(--line);">
+        <strong>{{ exp.medicine }}</strong> <span class="badge badge-info">{{ exp.class }}</span>
+        <div class="exp-en" style="margin-top:4px;">{{ exp.en }}</div>
+        <div class="exp-hi" hidden style="margin-top:4px; color:var(--teal-d);">{{ exp.hi }}</div>
+      </div>
+    {% endfor %}
+  </div>
+</div>
+
+{% if rx.versions %}
+<div class="panel">
+  <h3 style="margin-top:0;">🕒 Version History (Immutable Snapshots)</h3>
+  {% for v in rx.versions %}
+    <div style="padding:10px 0; border-bottom:1px solid var(--line);">
+      <strong>v{{ v.version }}</strong> · {{ v.created_at.strftime('%d %b %Y %H:%M') }} ·
+      <span class="muted">Reason: {{ v.edit_reason }}</span>
+      <div class="muted">Diagnosis: {{ v.diagnosis }} · Medicines: {{ v.items_list|length }} · Hash: <span class="mono">{{ v.content_hash[:16] }}...</span></div>
+    </div>
+  {% endfor %}
+</div>
+{% endif %}
+
+<script>
+document.getElementById('langEn').onclick = () => {
+  document.querySelectorAll('.exp-en').forEach(e => e.hidden = false);
+  document.querySelectorAll('.exp-hi').forEach(e => e.hidden = true);
+};
+document.getElementById('langHi').onclick = () => {
+  document.querySelectorAll('.exp-en').forEach(e => e.hidden = true);
+  document.querySelectorAll('.exp-hi').forEach(e => e.hidden = false);
+};
+</script>
+{% endblock %}

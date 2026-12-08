@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Prescribe · Smart Prescription &amp; Safety Platform{% endblock %}</title>
+  <script>
+    (() => {
+      const hexToHsl = hex => {
+        const m = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex || '');
+        if (!m) return { h: 175, s: 77, l: 26 };
+        let r = parseInt(m[1], 16) / 255, g = parseInt(m[2], 16) / 255, b = parseInt(m[3], 16) / 255;
+        const max = Math.max(r, g, b), min = Math.min(r, g, b);
+        let h = 0, s = 0, l = (max + min) / 2;
+        if (max !== min) {
+          const d = max - min;
+          s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+          if (max === r) h = ((g - b) / d + (g < b ? 6 : 0)) / 6;
+          else if (max === g) h = ((b - r) / d + 2) / 6;
+          else h = ((r - g) / d + 4) / 6;
+        }
+        return { h: Math.round(h * 360), s: Math.round(s * 100), l: Math.round(l * 100) };
+      };
+      window.__applyPrescribeAccent = hex => {
+        const { h, s, l } = hexToHsl(hex);
+        const dark = document.documentElement.dataset.theme === 'dark';
+        const root = document.documentElement.style;
+        if (dark) {
+          const sat = Math.max(s, 55);
+          root.setProperty('--teal', `hsl(${h}, ${sat}%, ${Math.min(68, Math.max(54, l))}%)`);
+          root.setProperty('--teal-d', `hsl(${h}, ${sat}%, 45%)`);
+          root.setProperty('--teal-l', `hsl(${h}, ${Math.min(sat, 65)}%, 24%)`);
+          root.setProperty('--teal-soft', `hsl(${h}, ${Math.min(sat, 55)}%, 14%)`);
+          root.setProperty('--hero-start', `hsl(${h}, ${sat}%, 34%)`);
+        } else {
+          const lightL = Math.min(46, Math.max(26, l));
+          root.setProperty('--teal', `hsl(${h}, ${s}%, ${lightL}%)`);
+          root.setProperty('--teal-d', `hsl(${h}, ${s}%, ${Math.max(18, lightL - 8)}%)`);
+          root.setProperty('--teal-l', `hsl(${h}, ${Math.min(s, 70)}%, 88%)`);
+          root.setProperty('--teal-soft', `hsl(${h}, ${Math.min(s, 75)}%, 96%)`);
+          root.setProperty('--hero-start', `hsl(${h}, ${s}%, ${Math.min(42, lightL)}%)`);
+        }
+        return { h, s, l };
+      };
+      const saved = localStorage.getItem('prescribe-theme');
+      const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+      document.documentElement.dataset.theme = saved || (prefersDark ? 'dark' : 'light');
+      const savedColor = localStorage.getItem('prescribe-color') || '#0f766e';
+      window.__applyPrescribeAccent(savedColor);
+    })();
+  </script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<header class="nav">
+  <a class="brand" href="{{ url_for('index') }}">
+    <span>Prescribe</span>
+    <span class="brand-sub">Verified Clinical Portal</span>
+  </a>
+  <button type="button" class="nav-toggle" id="navToggle" aria-label="Toggle navigation" aria-expanded="false">☰ Menu</button>
+  <nav id="mainNav">
+    <a class="nav-link" href="{{ url_for('features') }}">Use Cases</a>
+    <a class="nav-link" href="{{ url_for('verify_prescription') }}">Verify QR</a>
+    {% if current_user.is_authenticated %}
+      {% if current_user.role == 'doctor' %}
+        <a class="nav-link" href="{{ url_for('doctor_dashboard') }}">Dashboard</a>
+        <a class="nav-link" href="{{ url_for('new_prescription') }}">+ New Prescription</a>
+      {% elif current_user.role == 'patient' %}
+        <a class="nav-link" href="{{ url_for('patient_dashboard') }}">My Prescriptions</a>
+        <a class="nav-link" href="{{ url_for('patient_profile') }}">Health Profile</a>
+      {% elif current_user.role == 'pharmacist' %}
+        <a class="nav-link" href="{{ url_for('pharmacist_dashboard') }}">Pharmacy Desk</a>
+      {% elif current_user.role == 'admin' %}
+        <a class="nav-link" href="{{ url_for('admin_dashboard') }}">Admin</a>
+        <a class="nav-link" href="{{ url_for('admin_audit') }}">Audit Ledger</a>
+      {% endif %}
+      <a class="nav-link" href="{{ url_for('account_security') }}">
+        Security {% if current_user.totp_enabled %}<span class="badge badge-2fa">2FA</span>{% endif %}
+      </a>
+      <span class="who">{{ current_user.name }} · {{ current_user.role }}</span>
+      <form method="post" action="{{ url_for('logout') }}" class="inline">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="link">Log out</button>
+      </form>
+    {% else %}
+      <a class="nav-link" href="{{ url_for('login') }}">Log in</a>
+      <a class="btn small" href="{{ url_for('register') }}">Register</a>
+    {% endif %}
+    <div class="accent-picker" role="group" aria-label="Color profile bar">
+      <input type="range" id="hueBar" class="hue-bar" min="0" max="360" value="175" title="Slide to pick any theme color">
+      <input type="color" id="colorPicker" class="color-swatch" value="#0f766e" title="Open full color picker">
+      <button type="button" id="colorLoop" class="color-loop active" title="Toggle continuous color loop">⟳ Loop</button>
+      <button type="button" id="colorReset" class="color-reset" title="Reset default color">↺</button>
+    </div>
+    <button type="button" class="theme-toggle" id="themeToggle" aria-label="Toggle dark mode" title="Switch light / dark theme">
+      <span id="themeIcon">🌙</span><span id="themeLabel">Dark</span>
+    </button>
+  </nav>
+</header>
+<main>
+  {% with msgs = get_flashed_messages(with_categories=true) %}
+    {% for cat, m in msgs %}<div class="flash {{ cat }}">{{ m }}</div>{% endfor %}
+  {% endwith %}
+  {% block content %}{% endblock %}
+</main>
+<footer>
+  Prescribe — Smart Prescription &amp; Medication Safety Platform
+</footer>
+<script>
+  (() => {
+    const DEFAULT_COLOR = '#0f766e';
+    const btn = document.getElementById('themeToggle');
+    const icon = document.getElementById('themeIcon');
+    const label = document.getElementById('themeLabel');
+    const hueBar = document.getElementById('hueBar');
+    const picker = document.getElementById('colorPicker');
+    const loopBtn = document.getElementById('colorLoop');
+    const resetBtn = document.getElementById('colorReset');
+    let loopTimer = null;
+    let currentHue = 175;
+
+    const hslToHex = (h, s = 74, l = 38) => {
+      s /= 100; l /= 100;
+      const a = s * Math.min(l, 1 - l);
+      const f = n => {
+        const k = (n + h / 30) % 12;
+        const c = l - a * Math.max(Math.min(k - 3, 9 - k, 1), -1);
+        return Math.round(255 * c).toString(16).padStart(2, '0');
+      };
+      return `#${f(0)}${f(8)}${f(4)}`;
+    };
+
+    const isAutoOn = () => localStorage.getItem('prescribe-auto-color') !== '0';
+
+    const syncLoopUi = () => {
+      const on = isAutoOn();
+      loopBtn.classList.toggle('active', on);
+      loopBtn.textContent = on ? '⟳ Loop' : '▶ Loop';
+    };
+
+    const startLoop = () => {
+      if (loopTimer) clearInterval(loopTimer);
+      if (!isAutoOn()) return;
+      loopTimer = setInterval(() => {
+        currentHue = (currentHue + 1) % 360;
+        const hex = hslToHex(currentHue, 74, 38);
+        localStorage.setItem('prescribe-color', hex);
+        picker.value = hex;
+        hueBar.value = currentHue;
+        window.__applyPrescribeAccent(hex);
+      }, 55);
+    };
+
+    const stopLoop = () => {
+      localStorage.setItem('prescribe-auto-color', '0');
+      if (loopTimer) { clearInterval(loopTimer); loopTimer = null; }
+      syncLoopUi();
+    };
+
+    const sync = () => {
+      const dark = document.documentElement.dataset.theme === 'dark';
+      icon.textContent = dark ? '☀️' : '🌙';
+      label.textContent = dark ? 'Light' : 'Dark';
+      const curHex = localStorage.getItem('prescribe-color') || DEFAULT_COLOR;
+      const { h } = window.__applyPrescribeAccent(curHex);
+      currentHue = h;
+      picker.value = curHex;
+      hueBar.value = h;
+      syncLoopUi();
+    };
+    sync();
+    startLoop();
+
+    btn.addEventListener('click', () => {
+      const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+      document.documentElement.dataset.theme = next;
+      localStorage.setItem('prescribe-theme', next);
+      sync();
+    });
+
+    hueBar.addEventListener('input', () => {
+      stopLoop();
+      currentHue = Number(hueBar.value);
+      const hex = hslToHex(currentHue, 74, 38);
+      localStorage.setItem('prescribe-color', hex);
+      picker.value = hex;
+      window.__applyPrescribeAccent(hex);
+    });
+
+    picker.addEventListener('input', () => {
+      stopLoop();
+      localStorage.setItem('prescribe-color', picker.value);
+      const { h } = window.__applyPrescribeAccent(picker.value);
+      currentHue = h;
+      hueBar.value = h;
+    });
+
+    loopBtn.addEventListener('click', () => {
+      if (isAutoOn()) {
+        stopLoop();
+      } else {
+        localStorage.setItem('prescribe-auto-color', '1');
+        syncLoopUi();
+        startLoop();
+      }
+    });
+
+    resetBtn.addEventListener('click', () => {
+      stopLoop();
+      localStorage.setItem('prescribe-color', DEFAULT_COLOR);
+      sync();
+    });
+
+    const navToggle = document.getElementById('navToggle');
+    const mainNav = document.getElementById('mainNav');
+    if (navToggle && mainNav) {
+      navToggle.addEventListener('click', () => {
+        const open = mainNav.classList.toggle('open');
+        navToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+        navToggle.textContent = open ? '✕ Close' : '☰ Menu';
+      });
+    }
+  })();
+</script>
+</body>
+</html>

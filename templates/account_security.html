@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}Account Security &amp; 2FA · Prescribe{% endblock %}
+{% block content %}
+<div class="panel narrow">
+  <h2>Account Security &amp; 2FA</h2>
+  <p class="muted">Protect clinical accounts with RFC 6238 Time-based One-Time Passwords (Google Authenticator / Authy).</p>
+  <hr>
+
+  {% if current_user.totp_enabled %}
+    <div class="flash success">Two-Factor Authentication is <strong>ENABLED</strong> on {{ current_user.email }}.</div>
+    {% if recovery_codes %}
+      <div class="alert-box alert-MODERATE">
+        <strong>Save these one-time recovery codes now</strong> (each can be used once if you lose your phone):
+        <div class="grid2 mono" style="margin-top:8px;">
+          {% for rc in recovery_codes %}<div>{{ rc }}</div>{% endfor %}
+        </div>
+      </div>
+    {% endif %}
+    <form method="post" style="margin-top:16px;">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="action" value="disable_2fa">
+      <label>Confirm Password to Disable 2FA
+        <input type="password" name="password" required>
+      </label>
+      <button class="btn danger small">Disable 2FA</button>
+    </form>
+  {% elif pending_secret %}
+    <h3>Step 1: Scan QR in Authenticator App</h3>
+    <div style="text-align:center; margin:14px 0;">
+      <img src="{{ qr_img }}" alt="TOTP QR Code" style="border:1px solid var(--line); border-radius:10px; padding:8px; background:#fff;">
+    </div>
+    <p class="muted">Or enter secret key manually: <code class="mono">{{ pending_secret }}</code></p>
+    <form method="post">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="action" value="confirm_2fa">
+      <label>Step 2: Enter 6-digit code from app
+        <input name="code" required autocomplete="one-time-code" placeholder="000000">
+      </label>
+      <button class="btn">Verify &amp; Enable 2FA</button>
+    </form>
+  {% else %}
+    <div class="flash info">Two-Factor Authentication is currently <strong>OFF</strong>.</div>
+    <form method="post">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="action" value="start_2fa">
+      <button class="btn">Set up TOTP 2FA</button>
+    </form>
+  {% endif %}
+</div>
+{% endblock %}

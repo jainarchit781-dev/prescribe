@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}Hash-Chained Audit Ledger · Prescribe{% endblock %}
+{% block content %}
+<div class="row" style="margin-bottom:14px;">
+  <div>
+    <h2 style="margin:0;">Tamper-Evident SHA-256 Audit Ledger</h2>
+    <div class="muted">Every row links its SHA-256 hash to the preceding sequence entry.</div>
+  </div>
+  <a class="btn ghost small" href="{{ url_for('admin_dashboard') }}">← Back to Admin</a>
+</div>
+
+<div class="verify-verdict {{ 'verdict-valid' if chain_status.valid else 'verdict-invalid' }}">
+  {% if chain_status.valid %}
+    <strong>✓ HASH-CHAIN INTEGRITY VERIFIED</strong> — All {{ chain_status.total }} audit records match sequentially with zero tampering.
+  {% else %}
+    <strong>✕ AUDIT CHAIN TAMPERING DETECTED</strong> — {{ chain_status.reason }} (Seq #{{ chain_status.broken_seq }}).
+  {% endif %}
+</div>
+
+<div class="panel">
+  <form method="get" class="search">
+    <select name="action">
+      <option value="">All Actions</option>
+      {% for act in actions %}
+        <option value="{{ act }}" {{ 'selected' if action_filter == act }}>{{ act }}</option>
+      {% endfor %}
+    </select>
+    <button class="btn small">Filter</button>
+  </form>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Seq</th><th>Timestamp (UTC)</th><th>Actor</th><th>Action</th><th>Target</th><th>Details</th><th>Entry Hash</th></tr></thead>
+      <tbody>
+      {% for e in entries %}
+        <tr>
+          <td class="mono">#{{ e.seq }}</td>
+          <td class="mono">{{ e.created_at.strftime('%Y-%m-%d %H:%M:%S') }}</td>
+          <td>{{ e.actor_email }}<br><span class="muted">{{ e.actor_role }}</span></td>
+          <td><span class="badge badge-info">{{ e.action }}</span></td>
+          <td class="mono">{{ e.target_type }}:{{ e.target_id }}</td>
+          <td>{{ e.details }}</td>
+          <td class="mono" title="Prev: {{ e.prev_hash }}">{{ e.entry_hash[:14] }}…</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

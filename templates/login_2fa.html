@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}2FA Verification · Prescribe{% endblock %}
+{% block content %}
+<form method="post" class="panel narrow">
+  <span class="badge badge-2fa">Two-Factor Authentication</span>
+  <h2 style="margin-top:8px;">Verify Your Identity</h2>
+  <p class="muted">Enter the 6-digit code from your Authenticator app (or a one-time recovery code) for <strong>{{ email }}</strong>.</p>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>Authentication / Recovery Code
+    <input name="code" required autofocus autocomplete="one-time-code" placeholder="123456 or AB12-CD34">
+  </label>
+  <button class="btn" style="width:100%; margin-top:8px;">Verify &amp; Continue</button>
+  <p class="muted" style="margin-top:12px;"><a href="{{ url_for('login') }}">← Back to login</a></p>
+</form>
+{% endblock %}

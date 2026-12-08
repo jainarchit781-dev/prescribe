@@ -1,0 +1,365 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Edit ' ~ rx.rx_code if mode=='edit' else 'New Smart Prescription' }} · Prescribe{% endblock %}
+{% block content %}
+<div class="row" style="margin-bottom:14px;">
+  <div>
+    <h2 style="margin:0;">{{ 'Amend Prescription ' ~ rx.rx_code ~ ' (Creates v' ~ (rx.version + 1) ~ ')' if mode=='edit' else 'New Smart Prescription' }}</h2>
+    <div class="muted">Real-time allergy, drug-interaction, duplicate &amp; dosage safety checks enabled.</div>
+  </div>
+  <a class="btn ghost small" href="{{ url_for('doctor_dashboard') }}">← Back to Dashboard</a>
+</div>
+
+<!-- Voice Dictation & Template Productivity Bar -->
+<div class="panel" style="background:var(--teal-soft); border-color:var(--teal-l);">
+  <div class="grid2">
+    <div>
+      <strong style="color:var(--teal);">🎙️ Voice-to-Prescription Dictation</strong>
+      <p class="muted" style="margin:4px 0 8px;">Speak or paste clinical dictation and click Parse to auto-fill diagnosis &amp; medicines.</p>
+      <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:8px;">
+        <button type="button" class="btn small" id="micBtn">Start Mic Dictation</button>
+        <button type="button" class="btn small ghost" id="parseVoiceBtn">Parse Dictation</button>
+        <button type="button" class="chip" id="sampleVoice1">Sample: Viral Fever</button>
+        <button type="button" class="chip" id="sampleVoice2">Sample: Sinusitis</button>
+      </div>
+      <textarea id="voiceText" rows="2" placeholder="e.g. Diagnosis acute viral fever. Paracetamol 650mg twice daily for 3 days after food, Pantoprazole 40mg once daily empty stomach for 5 days. Advice hydrate well. Follow up in 4 days."></textarea>
+    </div>
+    <div>
+      <strong style="color:var(--teal);">📋 Clinical Templates</strong>
+      <p class="muted" style="margin:4px 0 8px;">One-click fill common protocols or save the current prescription as a reusable template.</p>
+      <select id="tplSelect" style="margin-bottom:8px;">
+        <option value="">— Select a template to apply —</option>
+        {% for t in templates %}
+          <option value="{{ t.id }}">{{ '[Custom] ' if t.custom else '' }}{{ t.name }} ({{ t['items']|length }} meds)</option>
+        {% endfor %}
+      </select>
+      <div style="display:flex; gap:8px;">
+        <input id="newTplName" placeholder="New template name (e.g. Pediatric Cough)" style="margin:0;">
+        <button type="button" class="btn small ghost" id="saveTplBtn">Save Template</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<form method="post" class="panel" id="rxForm">
+  <input type="hidden" name="csrf_token" id="csrfToken" value="{{ csrf_token() }}">
+
+  <div class="grid3">
+    <label>Patient Email
+      <input type="email" name="patient_email" id="patientEmail" list="patientEmails"
+             value="{{ form.get('patient_email', '') }}" {{ 'readonly' if mode=='edit' }} required>
+      <datalist id="patientEmails">
+        {% for p in patients %}<option value="{{ p.email }}">{{ p.name }}</option>{% endfor %}
+      </datalist>
+    </label>
+    <label>Vitals (Optional)
+      <input name="vitals" value="{{ form.get('vitals', '') }}" placeholder="BP 120/80, Temp 99.4°F, SpO2 98%">
+    </label>
+    <label>Follow-up Date
+      <input type="date" name="follow_up" id="followUp" value="{{ form.get('follow_up', '') }}">
+    </label>
+  </div>
+
+  <!-- Live Patient Health & Allergy Context Banner -->
+  <div id="patientContextBox" class="alert-box alert-LOW" style="{{ '' if patient_ctx else 'display:none;' }}">
+    <div id="patientContextContent">
+      {% if patient_ctx %}
+        <strong>Patient: {{ patient_ctx.name }}</strong> ({{ patient_ctx.age or '-' }} yrs / {{ patient_ctx.gender or '-' }} · {{ patient_ctx.weight_kg or '-' }} kg · Blood: {{ patient_ctx.blood_group or '-' }})<br>
+        <strong>Declared Allergies:</strong> <span style="color:#b91c1c; font-weight:700;">{{ patient_ctx.allergies or 'None reported' }}</span>
+        {% if patient_ctx.chronic_conditions %} · <strong>Chronic:</strong> {{ patient_ctx.chronic_conditions }}{% endif %}
+      {% endif %}
+    </div>
+  </div>
+
+  <label>Clinical Diagnosis
+    <input name="diagnosis" id="diagnosisInput" value="{{ form.get('diagnosis', '') }}" required placeholder="e.g. Acute Bacterial Sinusitis">
+  </label>
+
+  {% if mode == 'edit' %}
+  <label>Reason for Amendment (recorded in immutable version history)
+    <input name="edit_reason" value="{{ form.get('edit_reason', '') }}" placeholder="e.g. Adjusted antibiotic duration after culture report" required>
+  </label>
+  {% endif %}
+
+  <div class="row" style="margin-top:16px; margin-bottom:8px;">
+    <h3 style="margin:0;">Prescribed Medicines</h3>
+    <button type="button" class="btn small ghost" id="runSafetyBtn">Run Safety Check Now</button>
+  </div>
+
+  <div id="meds">
+    <div class="med-row head">
+      <span>Medicine (Autocomplete)</span><span>Dosage</span><span>Frequency</span><span>Duration</span><span>Timing</span><span></span>
+    </div>
+  </div>
+  <button type="button" class="btn ghost small" id="addMed" style="margin-top:4px;">+ Add Medicine Row</button>
+
+  <!-- Live Medication Safety Engine Output -->
+  <div id="safetyPanel" style="margin-top:16px;">
+    {% if safety and safety.alerts %}
+      {% for a in safety.alerts %}
+        <div class="alert-box alert-{{ a.severity }}">
+          <span class="badge badge-{{ 'high' if a.severity=='HIGH' else 'moderate' }}">{{ a.severity }} · {{ a.category }}</span>
+          <strong style="margin-left:6px;">{{ a.title }}</strong>
+          <div style="margin-top:4px;">{{ a.detail }}</div>
+        </div>
+      {% endfor %}
+    {% endif %}
+  </div>
+
+  <div id="overrideWrap" style="{{ '' if (safety and safety.requires_override) or form.get('override_reason') else 'display:none;' }} margin-top:12px;">
+    <label style="color:var(--err-ink);">Clinical Override Justification (Required when HIGH severity alerts are present)
+      <input name="override_reason" id="overrideInput" value="{{ form.get('override_reason', '') }}"
+             placeholder="Document clinical rationale for overriding safety warning...">
+    </label>
+  </div>
+
+  <label>Clinical Advice / Patient Notes
+    <textarea name="notes" id="notesInput" rows="3" placeholder="Diet, rest, warning signs...">{{ form.get('notes', '') }}</textarea>
+  </label>
+
+  <button class="btn" style="margin-top:8px;">{{ 'Save Amendment & Re-Sign QR' if mode=='edit' else 'Sign & Issue Prescription' }}</button>
+</form>
+
+<template id="medRowTpl">
+  <div class="med-row">
+    <div class="ac-wrap">
+      <input name="medicine" class="med-name" autocomplete="off" placeholder="Type medicine name (e.g. Paracetamol)">
+      <div class="ac-list" hidden></div>
+    </div>
+    <input name="dosage" class="med-dosage" placeholder="1 tablet">
+    <input name="frequency" class="med-freq" placeholder="BD / TDS / OD">
+    <input name="duration" class="med-dur" placeholder="5 days">
+    <input name="timing" class="med-timing" placeholder="After food">
+    <button type="button" class="link rm" title="Remove" style="color:#dc2626;">✕</button>
+  </div>
+</template>
+
+<script>
+const TEMPLATES = {{ templates | tojson }};
+const INITIAL_ITEMS = {{ (items or []) | tojson }};
+const EXCLUDE_RX_ID = {{ rx.id if mode=='edit' else 'null' }};
+const csrfToken = document.getElementById('csrfToken').value;
+const medsEl = document.getElementById('meds');
+const tplRow = document.getElementById('medRowTpl');
+
+function addMedRow(data = {}) {
+  const frag = tplRow.content.cloneNode(true);
+  const row = frag.querySelector('.med-row');
+  row.querySelector('.med-name').value = data.medicine || '';
+  row.querySelector('.med-dosage').value = data.dosage || '';
+  row.querySelector('.med-freq').value = data.frequency || '';
+  row.querySelector('.med-dur').value = data.duration || '';
+  row.querySelector('.med-timing').value = data.timing || '';
+  medsEl.appendChild(frag);
+}
+
+function collectItems() {
+  return [...medsEl.querySelectorAll('.med-row:not(.head)')].map(r => ({
+    medicine: r.querySelector('.med-name').value.trim(),
+    dosage: r.querySelector('.med-dosage').value.trim(),
+    frequency: r.querySelector('.med-freq').value.trim(),
+    duration: r.querySelector('.med-dur').value.trim(),
+    timing: r.querySelector('.med-timing').value.trim(),
+  })).filter(it => it.medicine);
+}
+
+if (INITIAL_ITEMS.length) {
+  INITIAL_ITEMS.forEach(addMedRow);
+} else {
+  addMedRow();
+}
+
+document.getElementById('addMed').onclick = () => addMedRow();
+medsEl.addEventListener('click', e => {
+  if (e.target.classList.contains('rm') && medsEl.querySelectorAll('.med-row:not(.head)').length > 1) {
+    e.target.closest('.med-row').remove();
+    scheduleSafetyCheck();
+  }
+});
+
+// Medicine Autocomplete
+let acTimer = null;
+medsEl.addEventListener('input', e => {
+  if (!e.target.classList.contains('med-name')) {
+    scheduleSafetyCheck();
+    return;
+  }
+  const input = e.target;
+  const list = input.parentElement.querySelector('.ac-list');
+  const q = input.value.trim();
+  clearTimeout(acTimer);
+  scheduleSafetyCheck();
+  if (q.length < 2) { list.hidden = true; return; }
+  acTimer = setTimeout(async () => {
+    const res = await fetch(`/api/medicines?q=${encodeURIComponent(q)}`);
+    const data = await res.json();
+    if (!data.results.length) { list.hidden = true; return; }
+    list.innerHTML = '';
+    data.results.forEach(item => {
+      const div = document.createElement('div');
+      div.className = 'ac-item';
+      div.innerHTML = `<strong>${item.name}</strong><small>${item.default_dosage} · ${item.default_frequency} · ${item.default_timing}</small>`;
+      div.onclick = () => {
+        const row = input.closest('.med-row');
+        input.value = item.name;
+        if (!row.querySelector('.med-dosage').value) row.querySelector('.med-dosage').value = item.default_dosage;
+        if (!row.querySelector('.med-freq').value) row.querySelector('.med-freq').value = item.default_frequency;
+        if (!row.querySelector('.med-dur').value) row.querySelector('.med-dur').value = item.default_duration;
+        if (!row.querySelector('.med-timing').value) row.querySelector('.med-timing').value = item.default_timing;
+        list.hidden = true;
+        runSafetyCheck();
+      };
+      list.appendChild(div);
+    });
+    list.hidden = false;
+  }, 160);
+});
+
+document.addEventListener('click', e => {
+  if (!e.target.closest('.ac-wrap')) {
+    document.querySelectorAll('.ac-list').forEach(el => el.hidden = true);
+  }
+});
+
+// Patient Context Lookup
+const emailInput = document.getElementById('patientEmail');
+async function loadPatientContext() {
+  const email = emailInput.value.trim();
+  const box = document.getElementById('patientContextBox');
+  const content = document.getElementById('patientContextContent');
+  if (!email.includes('@')) { box.style.display = 'none'; return; }
+  const res = await fetch(`/api/patient-context?email=${encodeURIComponent(email)}`);
+  const d = await res.json();
+  if (!d.found) {
+    box.style.display = 'block';
+    box.className = 'alert-box alert-MODERATE';
+    content.textContent = 'No registered patient found with this email yet.';
+    return;
+  }
+  box.style.display = 'block';
+  box.className = d.allergies ? 'alert-box alert-HIGH' : 'alert-box alert-LOW';
+  const medsTxt = d.active_meds.length ? d.active_meds.join(', ') : 'None';
+  content.innerHTML = `<strong>Patient: ${d.name}</strong> (${d.age || '-'} yrs / ${d.gender || '-'} · ${d.weight_kg || '-'} kg · Blood: ${d.blood_group || '-'})<br>` +
+    `<strong>Allergies:</strong> ${d.allergies || 'None declared'} · <strong>Active Meds:</strong> ${medsTxt}`;
+  runSafetyCheck();
+}
+emailInput.addEventListener('change', loadPatientContext);
+emailInput.addEventListener('blur', loadPatientContext);
+
+// Live Medication Safety Engine
+let safetyTimer = null;
+function scheduleSafetyCheck() {
+  clearTimeout(safetyTimer);
+  safetyTimer = setTimeout(runSafetyCheck, 350);
+}
+
+async function runSafetyCheck() {
+  const items = collectItems();
+  const panel = document.getElementById('safetyPanel');
+  const overrideWrap = document.getElementById('overrideWrap');
+  if (!items.length) {
+    panel.innerHTML = '';
+    overrideWrap.style.display = 'none';
+    return;
+  }
+  const res = await fetch('/api/safety-check', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json', 'X-CSRFToken': csrfToken},
+    body: JSON.stringify({
+      patient_email: emailInput.value.trim(),
+      items,
+      exclude_rx_id: EXCLUDE_RX_ID,
+    })
+  });
+  const data = await res.json();
+  panel.innerHTML = '';
+  if (!data.alerts.length) {
+    panel.innerHTML = '<div class="flash success" style="margin:0;">✓ Medication Safety Check passed: no interactions, allergies, duplicates, or dose flags detected.</div>';
+    overrideWrap.style.display = 'none';
+    return;
+  }
+  data.alerts.forEach(a => {
+    const div = document.createElement('div');
+    div.className = `alert-box alert-${a.severity}`;
+    const bClass = a.severity === 'HIGH' ? 'high' : 'moderate';
+    div.innerHTML = `<span class="badge badge-${bClass}">${a.severity} · ${a.category}</span> <strong>${a.title}</strong><div style="margin-top:4px;">${a.detail}</div>`;
+    panel.appendChild(div);
+  });
+  overrideWrap.style.display = data.requires_override ? 'block' : 'none';
+}
+document.getElementById('runSafetyBtn').onclick = runSafetyCheck;
+
+// Templates
+document.getElementById('tplSelect').onchange = e => {
+  const tpl = TEMPLATES.find(t => t.id === e.target.value);
+  if (!tpl) return;
+  document.getElementById('diagnosisInput').value = tpl.diagnosis;
+  document.getElementById('notesInput').value = tpl.notes || '';
+  medsEl.querySelectorAll('.med-row:not(.head)').forEach(r => r.remove());
+  tpl.items.forEach(addMedRow);
+  runSafetyCheck();
+};
+
+document.getElementById('saveTplBtn').onclick = async () => {
+  const name = document.getElementById('newTplName').value.trim();
+  const fd = new FormData(document.getElementById('rxForm'));
+  fd.append('template_name', name);
+  const res = await fetch('/doctor/templates/save', { method: 'POST', body: fd });
+  const data = await res.json();
+  if (data.ok) {
+    alert(`Saved template "${data.name}". It will appear on your dashboard and template list.`);
+    document.getElementById('newTplName').value = '';
+  } else {
+    alert(data.error || 'Could not save template.');
+  }
+};
+
+// Voice Dictation & Parser
+async function parseVoice() {
+  const txt = document.getElementById('voiceText').value.trim();
+  if (!txt) return;
+  const res = await fetch('/api/parse-voice', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json', 'X-CSRFToken': csrfToken},
+    body: JSON.stringify({ transcript: txt })
+  });
+  const data = await res.json();
+  if (data.diagnosis) document.getElementById('diagnosisInput').value = data.diagnosis;
+  if (data.notes) document.getElementById('notesInput').value = data.notes;
+  if (data.follow_up) document.getElementById('followUp').value = data.follow_up;
+  if (data.items && data.items.length) {
+    medsEl.querySelectorAll('.med-row:not(.head)').forEach(r => r.remove());
+    data.items.forEach(addMedRow);
+    runSafetyCheck();
+  }
+}
+document.getElementById('parseVoiceBtn').onclick = parseVoice;
+document.getElementById('sampleVoice1').onclick = () => {
+  document.getElementById('voiceText').value = 'Diagnosis Acute Viral Fever. Paracetamol 650mg twice daily for 3 days after food, Pantoprazole 40mg once daily empty stomach for 5 days, ORS sachet for 3 days. Advice drink plenty of fluids and rest. Follow up in 4 days.';
+  parseVoice();
+};
+document.getElementById('sampleVoice2').onclick = () => {
+  document.getElementById('voiceText').value = 'Diagnosis Acute Bacterial Sinusitis. Amoxicillin 500mg three times daily for 7 days after food, Cetirizine 10mg at bedtime for 5 days. Advice steam inhalation twice daily. Follow up in 7 days.';
+  parseVoice();
+};
+
+const micBtn = document.getElementById('micBtn');
+const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+if (!SpeechRec) {
+  micBtn.textContent = 'Mic Unavailable (Use Text/Samples)';
+  micBtn.disabled = true;
+} else {
+  const rec = new SpeechRec();
+  rec.lang = 'en-IN';
+  rec.interimResults = false;
+  rec.onresult = ev => {
+    const spoken = ev.results[0][0].transcript;
+    const vt = document.getElementById('voiceText');
+    vt.value = (vt.value ? vt.value + ' ' : '') + spoken;
+    parseVoice();
+    micBtn.textContent = 'Start Mic Dictation';
+  };
+  rec.onerror = () => { micBtn.textContent = 'Start Mic Dictation'; };
+  micBtn.onclick = () => { micBtn.textContent = 'Listening... Speak Now'; rec.start(); };
+}
+</script>
+{% endblock %}

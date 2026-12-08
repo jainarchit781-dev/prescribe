@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="hero" style="text-align:center; padding:52px 28px;">
+  <h1 style="max-width:680px; margin:0 auto 12px;">Digital Prescriptions, Built for Safety.</h1>
+  <p style="margin:0 auto 24px; max-width:560px;">
+    Create, verify, and manage tamper-proof prescriptions across Doctor, Patient, and Pharmacy portals.
+  </p>
+  <div class="row" style="justify-content:center; gap:12px;">
+    <a class="btn" href="{{ url_for('login') }}">Sign In</a>
+    <a class="btn ghost" href="{{ url_for('register') }}">Create Account</a>
+    <a class="btn ghost" href="{{ url_for('features') }}">Explore Use Cases →</a>
+  </div>
+</section>
+
+<div class="grid3">
+  <div class="card">
+    <h3>For Doctors</h3>
+    <p class="muted">Issue signed prescriptions with automatic allergy, interaction, and dosage checks.</p>
+    <a class="btn small" href="{{ url_for('login') }}">Doctor Portal</a>
+  </div>
+  <div class="card">
+    <h3>For Patients</h3>
+    <p class="muted">View prescriptions, read plain-language instructions, track doses, and download PDFs.</p>
+    <a class="btn small" href="{{ url_for('login') }}">Patient Portal</a>
+  </div>
+  <div class="card">
+    <h3>Verify &amp; Dispense</h3>
+    <p class="muted">Scan or enter a QR token to check authenticity and prevent duplicate dispensing.</p>
+    <a class="btn small ghost" href="{{ url_for('verify_prescription') }}">Verify QR / ID</a>
+  </div>
+</div>
+{% endblock %}

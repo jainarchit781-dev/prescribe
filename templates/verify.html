@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% block title %}Prescription Verification · Prescribe{% endblock %}
+{% block content %}
+<div class="panel">
+  <h2 style="margin-top:0;">Cryptographic Prescription Verification</h2>
+  <form method="get" class="grid2">
+    <label>Signed QR Token
+      <input name="token" value="{{ token }}" placeholder="Paste QR token payload...">
+    </label>
+    <label>Or Prescription ID
+      <input name="code" value="{{ code }}" placeholder="e.g. PR-2026-0001">
+    </label>
+    <div><button class="btn">Verify Authenticity</button></div>
+  </form>
+</div>
+
+{% if result %}
+  <div class="verify-verdict verdict-{{ result.state }}">
+    <div style="font-size:1.1rem; font-weight:800;">{{ result.headline }}</div>
+    <div style="margin-top:4px;">{{ result.detail }}</div>
+  </div>
+
+  {% if result.rx %}
+    {% set rx = result.rx %}
+    <div class="panel">
+      <div class="row">
+        <div>
+          <strong class="mono" style="font-size:1.1rem;">{{ rx.rx_code }}</strong>
+          <span class="badge badge-{{ rx.status }}">{{ rx.status }}</span>
+          <span class="badge badge-info">Version v{{ rx.version }}</span>
+        </div>
+        <div class="muted">Issued: {{ rx.created_at.strftime('%d %b %Y %H:%M UTC') }}</div>
+      </div>
+      <hr>
+      <div class="grid2">
+        <div>
+          <strong>Issuing Clinic:</strong> {{ rx.doctor.clinic_name or 'Digital Clinic' }}<br>
+          <strong>Doctor:</strong> Dr. {{ rx.doctor.name }} (Reg. {{ rx.doctor.registration_no }})
+        </div>
+        <div>
+          <strong>SHA-256 Content Hash:</strong> <span class="mono">{{ rx.content_hash[:24] }}...</span><br>
+          <strong>Patient Initials:</strong> {{ rx.patient.name if can_see_clinical else (rx.patient.name[:1] ~ '***') }}
+        </div>
+      </div>
+
+      {% if can_open_pdf %}
+      <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:14px;">
+        <a class="btn" href="{{ url_for('verify_pdf', token=pdf_token) }}" target="_blank" rel="noopener">📄 Open Prescription PDF</a>
+        <a class="btn ghost" href="{{ url_for('verify_pdf', token=pdf_token, download=1) }}">⬇ Download PDF</a>
+      </div>
+      {% endif %}
+
+      {% if can_see_clinical %}
+        <hr>
+        <p><strong>Patient:</strong> {{ rx.patient.name }} ({{ rx.patient.age or '-' }} / {{ rx.patient.gender or '-' }}) · <strong>Allergies:</strong> {{ rx.patient.allergies or 'None' }}</p>
+        <p><strong>Diagnosis:</strong> {{ rx.diagnosis }}</p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>#</th><th>Medicine</th><th>Dosage</th><th>Frequency</th><th>Duration</th><th>Timing</th></tr></thead>
+            <tbody>
+              {% for it in rx.items %}
+              <tr>
+                <td>{{ loop.index }}</td>
+                <td><strong>{{ it.medicine }}</strong></td>
+                <td>{{ it.dosage }}</td>
+                <td>{{ it.frequency }}</td>
+                <td>{{ it.duration }}</td>
+                <td>{{ it.timing }}</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+
+        {% if current_user.is_authenticated and current_user.role == 'pharmacist' and current_user.approved and result.state == 'valid' and rx.status == 'active' %}
+          <form method="post" action="{{ url_for('dispense_prescription', rx_id=rx.id) }}" style="margin-top:16px; background:var(--teal-soft); padding:16px; border-radius:10px; border:1px solid var(--teal-l);">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <h3 style="margin-top:0; color:var(--teal-d);">Dispense &amp; Lock Prescription</h3>
+            <label>Dispensing Notes (Batch / Counseling)
+              <input name="dispense_notes" placeholder="e.g. Full course dispensed, patient counseled on timing">
+            </label>
+            <button class="btn">Confirm &amp; Mark Dispensed</button>
+          </form>
+        {% endif %}
+      {% else %}
+        <p class="muted" style="margin-top:14px;">Full clinical diagnosis and medication items are hidden for patient privacy. Log in as the verified Pharmacist, Doctor, or Patient to inspect medicines.</p>
+      {% endif %}
+    </div>
+  {% endif %}
+{% endif %}
+{% endblock %}

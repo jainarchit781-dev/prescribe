@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}Health &amp; Allergy Profile · Prescribe{% endblock %}
+{% block content %}
+<form method="post" class="panel narrow">
+  <h2>My Health &amp; Allergy Profile</h2>
+  <p class="muted">Doctors see your allergies, age, and weight automatically so the Safety Engine can prevent adverse drug reactions.</p>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>Full Name <input name="name" value="{{ current_user.name }}" required></label>
+  <div class="grid2">
+    <label>Age <input type="number" name="age" min="0" max="120" value="{{ current_user.age or '' }}"></label>
+    <label>Weight (kg) <input type="number" step="0.1" name="weight_kg" min="1" max="300" value="{{ current_user.weight_kg or '' }}"></label>
+  </div>
+  <div class="grid2">
+    <label>Gender
+      <select name="gender">
+        <option value="">—</option>
+        {% for g in ['Female', 'Male', 'Other'] %}
+          <option {{ 'selected' if current_user.gender == g }}>{{ g }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>Blood Group
+      <select name="blood_group">
+        <option value="">—</option>
+        {% for bg in ['A+','A-','B+','B-','O+','O-','AB+','AB-'] %}
+          <option {{ 'selected' if current_user.blood_group == bg }}>{{ bg }}</option>
+        {% endfor %}
+      </select>
+    </label>
+  </div>
+  <label>Phone <input name="phone" value="{{ current_user.phone or '' }}"></label>
+  <label>Known Drug Allergies (comma-separated)
+    <input name="allergies" value="{{ current_user.allergies or '' }}" placeholder="e.g. Penicillin, Sulfa, NSAID">
+  </label>
+  <label>Chronic Conditions
+    <input name="chronic_conditions" value="{{ current_user.chronic_conditions or '' }}" placeholder="e.g. Type 2 Diabetes, Asthma">
+  </label>
+  <label>Emergency Contact
+    <input name="emergency_contact" value="{{ current_user.emergency_contact or '' }}" placeholder="Name & phone">
+  </label>
+  <div class="row" style="margin-top:14px;">
+    <a class="btn ghost" href="{{ url_for('patient_dashboard') }}">Cancel</a>
+    <button class="btn">Save Profile</button>
+  </div>
+</form>
+{% endblock %}

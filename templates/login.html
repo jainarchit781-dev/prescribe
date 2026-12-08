@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Log in · Prescribe{% endblock %}
+{% block content %}
+<form method="post" class="panel narrow">
+  <h2>Sign in to Prescribe</h2>
+  <p class="muted">Unified login for Doctors, Patients, Pharmacists, and Admins.</p>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>Email <input type="email" name="email" required autofocus placeholder="you@example.com"></label>
+  <label>Password <input type="password" name="password" required placeholder="••••••••"></label>
+  <button class="btn" style="width:100%; margin-top:8px;">Sign In</button>
+  <p class="muted" style="margin-top:14px;">New user? <a href="{{ url_for('register') }}">Create an account</a></p>
+</form>
+{% endblock %}

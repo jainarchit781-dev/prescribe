@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}Register · Prescribe{% endblock %}
+{% block content %}
+<form method="post" class="panel narrow">
+  <h2>Create Account</h2>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>Account Role
+    <select name="role" id="role">
+      <option value="patient">Patient</option>
+      <option value="doctor">Doctor (Requires Admin Verification)</option>
+      <option value="pharmacist">Pharmacist (Requires Admin Verification)</option>
+    </select>
+  </label>
+  <label>Full Name <input name="name" required placeholder="Dr. / Mr. / Ms. Full Name"></label>
+  <label>Email <input type="email" name="email" required placeholder="name@example.com"></label>
+  <label>Password (min 8 chars) <input type="password" name="password" minlength="8" required></label>
+
+  <div id="patientFields">
+    <div class="grid2">
+      <label>Age <input type="number" name="age" min="0" max="120"></label>
+      <label>Weight (kg) <input type="number" step="0.1" name="weight_kg" min="1" max="300"></label>
+    </div>
+    <div class="grid2">
+      <label>Gender
+        <select name="gender"><option value="">—</option><option>Female</option><option>Male</option><option>Other</option></select>
+      </label>
+      <label>Blood Group
+        <select name="blood_group">
+          <option value="">—</option><option>A+</option><option>A-</option><option>B+</option><option>B-</option>
+          <option>O+</option><option>O-</option><option>AB+</option><option>AB-</option>
+        </select>
+      </label>
+    </div>
+    <label>Phone <input name="phone" placeholder="+91-..."></label>
+    <label>Known Drug Allergies (comma-separated)
+      <input name="allergies" placeholder="e.g. Penicillin, Sulfa, Aspirin">
+    </label>
+    <label>Chronic Conditions
+      <input name="chronic_conditions" placeholder="e.g. Diabetes, Hypertension, Asthma">
+    </label>
+  </div>
+
+  <div id="doctorFields" hidden>
+    <label>Medical Registration No. <input name="registration_no" placeholder="e.g. MCI-2020-12345"></label>
+    <label>Specialization <input name="specialization" placeholder="e.g. Internal Medicine, Pediatrics"></label>
+    <label>Clinic / Hospital Name <input name="clinic_name"></label>
+    <label>Clinic Address <input name="clinic_address"></label>
+    <p class="muted">Doctor accounts remain inactive until an admin verifies your registration number.</p>
+  </div>
+
+  <div id="pharmacistFields" hidden>
+    <label>Pharmacy License No. <input name="pharmacy_license" placeholder="e.g. DL-2022-8841"></label>
+    <label>Pharmacy / Store Name <input name="pharmacy_name"></label>
+    <p class="muted">Pharmacist accounts require admin verification before scanning/dispensing prescriptions.</p>
+  </div>
+
+  <button class="btn" style="width:100%; margin-top:10px;">Register</button>
+</form>
+<script>
+  const role = document.getElementById('role');
+  const sync = () => {
+    const v = role.value;
+    document.getElementById('patientFields').hidden = v !== 'patient';
+    document.getElementById('doctorFields').hidden = v !== 'doctor';
+    document.getElementById('pharmacistFields').hidden = v !== 'pharmacist';
+  };
+  role.addEventListener('change', sync);
+  sync();
+</script>
+{% endblock %}
