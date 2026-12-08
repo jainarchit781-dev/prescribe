@@ -65,37 +65,48 @@ from security import (
 )
 
 
+def _is_vercel() -> bool:
+    return bool(os.environ.get("VERCEL") or os.environ.get("VERCEL_ENV"))
+
+
 def _persistent_secret(instance_path: str) -> str:
     env_key = os.environ.get("SECRET_KEY")
     if env_key:
         return env_key
-    os.makedirs(instance_path, exist_ok=True)
-    key_file = os.path.join(instance_path, ".secret_key")
-    if os.path.exists(key_file):
-        with open(key_file, "r", encoding="utf-8") as fh:
-            val = fh.read().strip()
-            if val:
-                return val
-    val = secrets.token_hex(32)
-    with open(key_file, "w", encoding="utf-8") as fh:
-        fh.write(val)
-    return val
+    target_dir = "/tmp/prescribe_instance" if _is_vercel() else instance_path
+    try:
+        os.makedirs(target_dir, exist_ok=True)
+        key_file = os.path.join(target_dir, ".secret_key")
+        if os.path.exists(key_file):
+            with open(key_file, "r", encoding="utf-8") as fh:
+                val = fh.read().strip()
+                if val:
+                    return val
+        val = secrets.token_hex(32)
+        with open(key_file, "w", encoding="utf-8") as fh:
+            fh.write(val)
+        return val
+    except OSError:
+        return secrets.token_hex(32)
 
 
 def create_app(config=None):
+    is_vercel = _is_vercel()
+    is_prod = os.environ.get("PRODUCTION") == "1" or is_vercel
+    default_db = "sqlite:////tmp/prescribe.db" if is_vercel else "sqlite:///prescribe.db"
     app = Flask(__name__)
     app.config.update(
         SECRET_KEY=_persistent_secret(app.instance_path),
-        SQLALCHEMY_DATABASE_URI=os.environ.get("DATABASE_URL", "sqlite:///prescribe.db"),
+        SQLALCHEMY_DATABASE_URI=os.environ.get("DATABASE_URL", default_db),
         SESSION_COOKIE_HTTPONLY=True,
         SESSION_COOKIE_SAMESITE="Lax",
-        SESSION_COOKIE_SECURE=os.environ.get("PRODUCTION") == "1",
-        TEMPLATES_AUTO_RELOAD=os.environ.get("PRODUCTION") != "1",
-        SEND_FILE_MAX_AGE_DEFAULT=0 if os.environ.get("PRODUCTION") != "1" else 43200,
+        SESSION_COOKIE_SECURE=is_prod,
+        TEMPLATES_AUTO_RELOAD=not is_prod,
+        SEND_FILE_MAX_AGE_DEFAULT=43200 if is_prod else 0,
     )
     if config:
         app.config.update(config)
-    if os.environ.get("PRODUCTION") == "1":
+    if is_prod:
         app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
 
     db.init_app(app)
@@ -1368,12 +1379,9 @@ def create_app(config=None):
         )
         print(f"Admin created: {email} / {pw}")
 
-    @app.cli.command("seed-demo")
-    def seed_demo():
-        """Populate sample clinical accounts and prescriptions across all 4 portals."""
+    def _seed_demo_data() -> bool:
         if User.query.filter_by(email="doctor@prescribe.demo").first():
-            print("Demo data already seeded.")
-            return
+            return False
 
         admin = User.query.filter_by(role="admin").first()
         if not admin:
@@ -1511,12 +1519,24 @@ def create_app(config=None):
                      action="RX_CREATED", target_type="prescription", target_id=rx1.rx_code, details=f"Issued to {pat1.email}")
         record_audit(db, AuditLog, actor_id=pharm.id, actor_email=pharm.email, actor_role="pharmacist",
                      action="RX_DISPENSED", target_type="prescription", target_id=rx2.rx_code, details="30-day supply dispensed")
+        return True
 
+    @app.cli.command("seed-demo")
+    def seed_demo():
+        """Populate sample clinical accounts and prescriptions across all 4 portals."""
+        if not _seed_demo_data():
+            print("Demo data already seeded.")
+            return
         print("Demo data seeded successfully!")
         print("  Admin:      admin@prescribe.demo / AdminPass123!")
         print("  Doctor:     doctor@prescribe.demo / DoctorPass123!")
         print("  Pharmacist: pharmacy@prescribe.demo / PharmaPass123!")
         print("  Patient:    patient@prescribe.demo / PatientPass123! (Allergies: Penicillin, Sulfa)")
+
+    if (is_vercel or os.environ.get("AUTO_SEED") == "1") and not app.config.get("TESTING"):
+        with app.app_context():
+            if User.query.count() == 0:
+                _seed_demo_data()
 
     return app
 
